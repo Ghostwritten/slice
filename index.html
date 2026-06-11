@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>SLICE — 节奏切水果</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#070811;
+    font-family:'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:none; color:#eaf0ff; }
+  #game { position:fixed; inset:0; }
+  #c { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:absolute; inset:0; pointer-events:none; display:none; }
+  #hud.on { display:block; }
+  .hudPad { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
+  #scoreBox { position:absolute; top:0; left:0; }
+  #scoreLbl { font-size:11px; letter-spacing:3px; color:#7f8bb3; }
+  #score { font-size:clamp(26px,5vw,40px); font-weight:800; line-height:1;
+    background:linear-gradient(180deg,#fff,#9fd4ff); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 0 18px rgba(80,180,255,.25); font-variant-numeric:tabular-nums; }
+  #livesBox { position:absolute; top:0; right:0; text-align:right; }
+  #lives { font-size:clamp(15px,3.4vw,22px); letter-spacing:2px; filter:drop-shadow(0 0 6px rgba(255,60,90,.5)); }
+  #feverTag { font-size:11px; font-weight:800; letter-spacing:3px; color:#ffd34d; margin-top:4px;
+    opacity:0; transition:opacity .2s; text-shadow:0 0 10px #ff9d00; }
+  #feverTag.on { opacity:1; animation:feverBlink .35s infinite alternate; }
+  @keyframes feverBlink { from{filter:hue-rotate(0)} to{filter:hue-rotate(60deg)} }
+  #comboBox { position:absolute; top:16%; left:0; right:0; text-align:center; opacity:0; transition:opacity .3s; }
+  #comboBox.on { opacity:1; }
+  #comboN { font-size:clamp(44px,9vw,84px); font-weight:900; line-height:1;
+    background:linear-gradient(180deg,#fff 20%,#ffd34d); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 0 24px rgba(255,200,60,.35); }
+  #comboN.pop { animation:pop .18s ease-out; }
+  @keyframes pop { 0%{transform:scale(1.45)} 100%{transform:scale(1)} }
+  #comboLbl { font-size:12px; letter-spacing:6px; color:#aab4d8; }
+
+  /* difficulty pills + pause (clickable) */
+  #topCenter { position:absolute; top:max(10px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+    display:flex; gap:6px; pointer-events:auto; align-items:center; }
+  .pill { padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:1px;
+    border:1px solid rgba(140,160,220,.35); color:#9aa6cf; background:rgba(16,20,40,.55); backdrop-filter:blur(6px); cursor:pointer; }
+  .pill.sel { color:#0a0d1c; border-color:transparent; }
+  .pill.sel.easy { background:linear-gradient(135deg,#6ef3a5,#27c46f); box-shadow:0 0 14px rgba(60,230,140,.45); }
+  .pill.sel.normal { background:linear-gradient(135deg,#6fc4ff,#3a7bff); box-shadow:0 0 14px rgba(80,150,255,.45); }
+  .pill.sel.hard { background:linear-gradient(135deg,#ff8d6f,#ff3a6b); box-shadow:0 0 14px rgba(255,80,110,.5); }
+  #pauseBtn { width:30px; height:30px; display:flex; align-items:center; justify-content:center; font-size:13px; padding:0; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(120% 100% at 50% 0%, rgba(20,26,58,.92), rgba(7,8,17,.96));
+    text-align:center; padding:24px; z-index:5; }
+  .hidden { display:none !important; }
+  .title { font-size:clamp(56px,14vw,120px); font-weight:900; letter-spacing:.12em; line-height:1;
+    background:linear-gradient(110deg,#69e0ff 10%,#a78bfa 45%,#ff5d8f 90%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 28px rgba(120,140,255,.35)); }
+  .subtitle { margin-top:6px; font-size:clamp(12px,3vw,15px); letter-spacing:.5em; color:#8d99c4; }
+  .hint { margin-top:22px; font-size:clamp(12px,3.2vw,14px); color:#aab4d8; line-height:1.9; max-width:520px; }
+  .hint b { color:#ffd34d; }
+  .diffRow { display:flex; gap:10px; margin-top:26px; }
+  .diffBtn { padding:12px 22px; border-radius:14px; font-size:15px; font-weight:800; letter-spacing:1px; cursor:pointer;
+    border:1px solid rgba(140,160,220,.3); background:rgba(20,26,52,.7); color:#9aa6cf; transition:transform .12s; }
+  .diffBtn:active { transform:scale(.94); }
+  .diffBtn.sel.easy { background:linear-gradient(135deg,#6ef3a5,#27c46f); color:#06321a; border-color:transparent; box-shadow:0 0 22px rgba(60,230,140,.4); }
+  .diffBtn.sel.normal { background:linear-gradient(135deg,#6fc4ff,#3a7bff); color:#071a3d; border-color:transparent; box-shadow:0 0 22px rgba(80,150,255,.4); }
+  .diffBtn.sel.hard { background:linear-gradient(135deg,#ff8d6f,#ff3a6b); color:#3d0716; border-color:transparent; box-shadow:0 0 22px rgba(255,80,110,.45); }
+  .diffSub { display:block; font-size:10px; font-weight:500; opacity:.8; margin-top:2px; letter-spacing:0; }
+  .bigBtn { margin-top:30px; padding:16px 54px; border:none; border-radius:rem; border-radius:16px; font-size:19px; font-weight:900; letter-spacing:4px; cursor:pointer;
+    color:#0a0d1c; background:linear-gradient(120deg,#69e0ff,#a78bfa 60%,#ff5d8f); box-shadow:0 0 30px rgba(140,120,255,.5);
+    animation:breath 1.8s ease-in-out infinite; }
+  @keyframes breath { 0%,100%{transform:scale(1)} 50%{transform:scale(1.05)} }
+  .bigBtn:active { transform:scale(.95); animation:none; }
+  .statGrid { display:grid; grid-template-columns:repeat(2,minmax(120px,1fr)); gap:10px 26px; margin-top:24px; font-size:14px; }
+  .statGrid .k { color:#8d99c4; letter-spacing:1px; }
+  .statGrid .v { font-size:22px; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
+  #finalScore { font-size:clamp(48px,11vw,86px); font-weight:900; margin-top:10px;
+    background:linear-gradient(180deg,#fff,#ffd34d); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #rank { font-size:15px; letter-spacing:3px; color:#ffd34d; margin-top:2px; }
+  .row { display:flex; gap:12px; }
+  .ghostBtn { margin-top:14px; padding:12px 26px; border-radius:14px; font-size:14px; font-weight:700; letter-spacing:2px; cursor:pointer;
+    border:1px solid rgba(140,160,220,.4); background:transparent; color:#aab4d8; }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="hudPad">
+    <div id="scoreBox"><div id="scoreLbl">SCORE</div><div id="score">0</div></div>
+    <div id="topCenter">
+      <button class="pill easy"   data-d="easy">EASY</button>
+      <button class="pill normal" data-d="normal">NORMAL</button>
+      <button class="pill hard"   data-d="hard">HARD</button>
+      <button class="pill" id="pauseBtn">❚❚</button>
+    </div>
+    <div id="livesBox"><div id="lives"></div><div id="feverTag">⚡ FEVER ×2</div></div>
+    <div id="comboBox"><div id="comboN">0</div><div id="comboLbl">COMBO</div></div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="title">SLICE</div>
+    <div class="subtitle">RHYTHM · FRUIT · NINJA</div>
+    <div class="hint">
+      水果会精准地在 <b>节拍点</b> 到达最高点 —— 滑动切击它们！<br>
+      🎵 切在节拍上 = <b>PERFECT ×3</b>　稍有偏差 = GOOD ×2　节拍外 = ×1 且断连<br>
+      💣 切到炸弹 −2❤　🍉 漏掉水果 −1❤　✨ 金苹果回复 1❤<br>
+      连击 ≥10 进入 <b>FEVER</b> 双倍得分！顶部圆环收缩到位即是节拍。
+    </div>
+    <div class="diffRow">
+      <button class="diffBtn easy"   data-d="easy">EASY<span class="diffSub">100 BPM · 宽判定</span></button>
+      <button class="diffBtn normal sel" data-d="normal">NORMAL<span class="diffSub">124 BPM · 标准</span></button>
+      <button class="diffBtn hard"   data-d="hard">HARD<span class="diffSub">140 BPM · 密集弹幕</span></button>
+    </div>
+    <button class="bigBtn" id="startBtn">开 始</button>
+  </div>
+
+  <div id="pauseOv" class="overlay hidden">
+    <div class="title" style="font-size:clamp(36px,8vw,64px)">PAUSED</div>
+    <button class="bigBtn" id="resumeBtn">继 续</button>
+    <button class="ghostBtn" id="quitBtn">返回主菜单</button>
+  </div>
+
+  <div id="overOv" class="overlay hidden">
+    <div class="subtitle" style="letter-spacing:.4em">GAME OVER</div>
+    <div id="finalScore">0</div>
+    <div id="rank"></div>
+    <div class="statGrid">
+      <div><div class="k">MAX COMBO</div><div class="v" id="stMaxCombo">0</div></div>
+      <div><div class="k">节奏准确率</div><div class="v" id="stAcc">0%</div></div>
+      <div><div class="k">PERFECT</div><div class="v" id="stPerfect">0</div></div>
+      <div><div class="k">GOOD / OFF / MISS</div><div class="v" id="stOther">0</div></div>
+    </div>
+    <div class="row">
+      <button class="bigBtn" id="retryBtn">再来一次</button>
+    </div>
+    <button class="ghostBtn" id="menuBtn">返回主菜单</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   SLICE — 节奏切水果 (Rhythm Fruit Ninja)
+   单文件实现：Canvas2D 渲染 + Web Audio 程序化 EDM + 节拍同步物理
+   时钟基准：所有节奏逻辑使用 AudioContext.currentTime（采样级精度）
+   ============================================================ */
+
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const m2f = m => 440 * Math.pow(2, (m - 69) / 12); // MIDI -> Hz
+
+/* ---------------- Canvas ---------------- */
+const cv = document.getElementById('c');
+const cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, bgGrad = null;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bgGrad = cx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#0b0e22');
+  bgGrad.addColorStop(0.55, '#0a0c1c');
+  bgGrad.addColorStop(1, '#11081f');
+}
+window.addEventListener('resize', resize);
+resize();
+
+const GRAV = () => H * 2.0; // 重力随屏幕高度缩放，保证各设备手感一致
+
+/* ---------------- 难度参数 ---------------- */
+const DIFFS = {
+  easy:   { bpm: 100, every: 2, multi: 0.12, extra: 0,    bomb: 0.05, gold: 0.06, perfect: 0.10,  good: 0.20, lives: 6 },
+  normal: { bpm: 124, every: 1, multi: 0.28, extra: 0,    bomb: 0.10, gold: 0.05, perfect: 0.075, good: 0.15, lives: 5 },
+  hard:   { bpm: 140, every: 1, multi: 0.45, extra: 0.25, bomb: 0.15, gold: 0.04, perfect: 0.06,  good: 0.12, lives: 4 },
+};
+
+/* ================= 音频系统 ================= */
+const AU = {
+  ctx: null, master: null, musicBus: null, sfxBus: null, noise: null, ready: false,
+  init() {
+    if (this.ready) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 6;
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.85;
+    this.master.connect(comp); comp.connect(this.ctx.destination);
+    this.musicBus = this.ctx.createGain(); this.musicBus.gain.value = 0.5; this.musicBus.connect(this.master);
+    this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = 0.75; this.sfxBus.connect(this.master);
+    const len = this.ctx.sampleRate;
+    this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.ready = true;
+  },
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  now() { return this.ctx ? this.ctx.currentTime : 0; },
+};
+
+/* 程序化 EDM：前瞻调度器（lookahead scheduler），16 分音符步进，
+   和弦走向 Am - F - C - G，offbeat bass + 琶音 lead + 回声 */
+class MusicEngine {
+  constructor() {
+    const ac = AU.ctx;
+    this.bpm = 124; this.pendingBpm = null;
+    this.step = 0; this.nextTime = 0; this.timer = null; this.playing = false;
+    this.anchorBeat = 0; this.anchorTime = 0; this.beatDur = 60 / this.bpm;
+    // lead 回声
+    this.delay = ac.createDelay(2); this.delay.delayTime.value = this.beatDur * 0.75;
+    this.fb = ac.createGain(); this.fb.gain.value = 0.38;
+    this.wet = ac.createGain(); this.wet.gain.value = 0.3;
+    this.delay.connect(this.fb); this.fb.connect(this.delay);
+    this.delay.connect(this.wet); this.wet.connect(AU.musicBus);
+  }
+  setBpm(b) { if (b !== this.bpm) this.pendingBpm = b; else this.pendingBpm = null; }
+  start() {
+    this.stop();
+    AU.musicBus.gain.cancelScheduledValues(AU.now());
+    AU.musicBus.gain.setValueAtTime(0.5, AU.now());
+    this.step = 0; this.playing = true;
+    this.nextTime = AU.now() + 0.15;
+    this.anchorBeat = 0; this.anchorTime = this.nextTime; this.beatDur = 60 / this.bpm;
+    this.timer = setInterval(() => this.schedule(), 25);
+  }
+  stop(fade) {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this.playing = false;
+    if (fade && AU.ctx) {
+      const t = AU.now();
+      AU.musicBus.gain.cancelScheduledValues(t);
+      AU.musicBus.gain.setValueAtTime(AU.musicBus.gain.value, t);
+      AU.musicBus.gain.linearRampToValueAtTime(0.0001, t + 0.8);
+    }
+  }
+  schedule() {
+    while (this.nextTime < AU.now() + 0.18) {
+      if (this.step % 16 === 0 && this.pendingBpm) { // BPM 仅在小节边界切换
+        this.bpm = this.pendingBpm; this.pendingBpm = null;
+        this.delay.delayTime.setValueAtTime(60 / this.bpm * 0.75, this.nextTime);
+      }
+      this.scheduleStep(this.step, this.nextTime);
+      if (this.step % 4 === 0) { // 每拍更新节拍锚点（供游戏逻辑外推）
+        this.anchorBeat = this.step / 4;
+        this.anchorTime = this.nextTime;
+        this.beatDur = 60 / this.bpm;
+      }
+      this.nextTime += 60 / this.bpm / 4;
+      this.step++;
+    }
+  }
+  beatTimeAt(k) { return this.anchorTime + (k - this.anchorBeat) * this.beatDur; }
+  // 距最近节拍的有符号偏差（秒）
+  nearestBeatOffset(t) {
+    const ph = (t - this.anchorTime) / this.beatDur;
+    return (ph - Math.round(ph)) * this.beatDur;
+  }
+  beatPhase(t) {
+    const ph = (t - this.anchorTime) / this.beatDur;
+    return ph - Math.floor(ph);
+  }
+  scheduleStep(step, t) {
+    const s = step % 16, bar = (step >> 4) % 4;
+    const s16 = 60 / this.bpm / 4;
+    // Am, F, C, G —— [低音根音 midi, 和弦音]
+    const prog = [[45, [57, 60, 64]], [41, [53, 57, 60]], [48, [55, 60, 64]], [43, [55, 59, 62]]];
+    const root = prog[bar][0], chord = prog[bar][1];
+    if (s % 4 === 0) this.kick(t);
+    if (s === 4 || s === 12) this.clap(t);
+    if (s % 2 === 0) this.hat(t, s % 4 === 2 ? 0.32 : 0.14, s % 4 === 2 ? 0.09 : 0.035);
+    if (s === 2 || s === 6 || s === 10 || s === 14) this.bass(m2f(root), t, s16 * 1.7, 1);
+    if (s === 7 || s === 15) this.bass(m2f(root + 12), t, s16 * 0.9, 0.5);
+    const arp = [0, 3, 6, 8, 11, 14].indexOf(s);
+    if (arp >= 0) {
+      const n = chord[arp % 3] + (arp > 2 ? 12 : 0);
+      this.pluck(m2f(n), t, s16 * 2);
+    }
+  }
+  kick(t) {
+    const ac = AU.ctx, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(165, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+    g.gain.setValueAtTime(1.0, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    o.connect(g); g.connect(AU.musicBus); o.start(t); o.stop(t + 0.35);
+  }
+  clap(t) {
+    const ac = AU.ctx, src = ac.createBufferSource(); src.buffer = AU.noise;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = 0.9;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    src.connect(f); f.connect(g); g.connect(AU.musicBus); src.start(t); src.stop(t + 0.2);
+  }
+  hat(t, vol, dur) {
+    const ac = AU.ctx, src = ac.createBufferSource(); src.buffer = AU.noise;
+    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7800;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(AU.musicBus); src.start(t); src.stop(t + dur + 0.05);
+  }
+  bass(freq, t, dur, vol) {
+    const ac = AU.ctx;
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq;
+    const sub = ac.createOscillator(); sub.type = 'sine'; sub.frequency.value = freq;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 7;
+    f.frequency.setValueAtTime(900, t);
+    f.frequency.exponentialRampToValueAtTime(180, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.34 * vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(f); sub.connect(f); f.connect(g); g.connect(AU.musicBus);
+    o.start(t); sub.start(t); o.stop(t + dur + 0.05); sub.stop(t + dur + 0.05);
+  }
+  pluck(freq, t, dur) {
+    const ac = AU.ctx;
+    const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = freq;
+    const o2 = ac.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = freq; o2.detune.value = 8;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(3200, t);
+    f.frequency.exponentialRampToValueAtTime(420, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.085, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(f); o2.connect(f); f.connect(g);
+    g.connect(AU.musicBus); g.connect(this.delay);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
+}
+
+/* ---------- 音效 ---------- */
+function sfxSlice() {
+  if (!AU.ready) return;
+  const ac = AU.ctx, t = AU.now();
+  const src = ac.createBufferSource(); src.buffer = AU.noise;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(700, t);
+  f.frequency.exponentialRampToValueAtTime(4200, t + 0.1);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.4, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+  src.connect(f); f.connect(g); g.connect(AU.sfxBus); src.start(t); src.stop(t + 0.15);
+}
+function sfxJudge(combo, perfect) {
+  if (!AU.ready) return;
+  const ac = AU.ctx, t = AU.now();
+  const pent = [57, 60, 62, 64, 67, 69, 72, 74];
+  const note = pent[Math.min(combo, 60) % pent.length] + 12;
+  const freq = m2f(note);
+  const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+  const o2 = ac.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2;
+  const g = ac.createGain();
+  const v = perfect ? 0.3 : 0.16;
+  g.gain.setValueAtTime(v, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  o.connect(g); o2.connect(g); g.connect(AU.sfxBus);
+  o.start(t); o2.start(t); o.stop(t + 0.32); o2.stop(t + 0.32);
+}
+function sfxBomb() {
+  if (!AU.ready) return;
+  const ac = AU.ctx, t = AU.now();
+  const o = ac.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(120, t);
+  o.frequency.exponentialRampToValueAtTime(28, t + 0.5);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(1.0, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+  o.connect(g); g.connect(AU.sfxBus); o.start(t); o.stop(t + 0.6);
+  const src = ac.createBufferSource(); src.buffer = AU.noise;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g2 = ac.createGain();
+  g2.gain.setValueAtTime(0.7, t);
+  g2.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  src.connect(f); f.connect(g2); g2.connect(AU.sfxBus); src.start(t); src.stop(t + 0.55);
+}
+function sfxMiss() {
+  if (!AU.ready) return;
+  const ac = AU.ctx, t = AU.now();
+  const o = ac.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(220, t);
+  o.frequency.exponentialRampToValueAtTime(70, t + 0.22);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.12, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.connect(g); g.connect(AU.sfxBus); o.start(t); o.stop(t + 0.3);
+}
+function sfxGold() {
+  if (!AU.ready) return;
+  const ac = AU.ctx, t = AU.now();
+  [76, 81, 88].forEach((n, i) => {
+    const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = m2f(n);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.22, t + i * 0.07);
+    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.25);
+    o.connect(g); g.connect(AU.sfxBus); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.3);
+  });
+}
+
+/* ================= 水果贴图（程序化预渲染） ================= */
+const SS = 2; // 超采样
+const FRUIT_DEFS = [
+  { name: 'watermelon', r: 40, flesh: '#ff4456', glow: '#ff6677' },
+  { name: 'orange',     r: 31, flesh: '#ffb938', glow: '#ffc966' },
+  { name: 'apple',      r: 29, flesh: '#f6eccd', glow: '#ff7766' },
+  { name: 'lemon',      r: 27, flesh: '#ffe97a', glow: '#ffe97a' },
+  { name: 'kiwi',       r: 27, flesh: '#9ad24e', glow: '#b3e36f' },
+  { name: 'gold',       r: 29, flesh: '#fff3c4', glow: '#ffd34d' },
+  { name: 'bomb',       r: 30, flesh: '#222',    glow: '#ff5533' },
+];
+const SPRITES = {};
+
+function mkCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(size);
+  return c;
+}
+function ballGrad(g, r, c1, c2) {
+  const gr = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.15);
+  gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  return gr;
+}
+
+function buildSprites() {
+  for (const def of FRUIT_DEFS) {
+    const r = def.r, size = (r * 2 + 14) * SS, half = size / 2;
+    const img = mkCanvas(size), g = img.getContext('2d');
+    g.translate(half, half); g.scale(SS, SS);
+    const face = mkCanvas(size), fg = face.getContext('2d');
+    fg.translate(half, half); fg.scale(SS, SS);
+
+    switch (def.name) {
+      case 'watermelon': {
+        g.fillStyle = ballGrad(g, r, '#54d96b', '#157a2b');
+        g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+        g.save();
+        g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip();
+        g.strokeStyle = 'rgba(13,86,28,0.85)'; g.lineWidth = r * 0.16; g.lineCap = 'round';
+        for (let i = -2; i <= 2; i++) {
+          g.beginPath();
+          g.moveTo(i * r * 0.42 - r * 0.1, -r * 1.1);
+          g.quadraticCurveTo(i * r * 0.42 + r * 0.25, 0, i * r * 0.42 - r * 0.1, r * 1.1);
+          g.stroke();
+        }
+        g.restore();
+        // 切面
+        fg.fillStyle = '#2faa44'; fg.beginPath(); fg.arc(0, 0, r, 0, TAU); fg.fill();
+        fg.fillStyle = '#e9f7e2'; fg.beginPath(); fg.arc(0, 0, r * 0.9, 0, TAU); fg.fill();
+        fg.fillStyle = def.flesh; fg.beginPath(); fg.arc(0, 0, r * 0.82, 0, TAU); fg.fill();
+        fg.fillStyle = '#26242b';
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * TAU + 0.3, rr = r * 0.5;
+          fg.save(); fg.translate(Math.cos(a) * rr, Math.sin(a) * rr); fg.rotate(a);
+          fg.beginPath(); fg.ellipse(0, 0, r * 0.085, r * 0.05, 0, 0, TAU); fg.fill(); fg.restore();
+        }
+        break;
+      }
+      case 'orange': {
+        g.fillStyle = ballGrad(g, r, '#ffbf45', '#e07000');
+        g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(160,80,0,0.28)';
+        for (let i = 0; i < 36; i++) {
+          const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * r * 0.92;
+          g.beginPath(); g.arc(Math.cos(a) * rr, Math.sin(a) * rr, 0.9, 0, TAU); g.fill();
+        }
+        segFace(fg, r, '#ffd789', '#ffb938', '#f59500', 8);
+        break;
+      }
+      case 'apple': case 'gold': {
+        const gold = def.name === 'gold';
+        g.fillStyle = gold ? ballGrad(g, r, '#ffe98a', '#cf8a00') : ballGrad(g, r, '#ff6157', '#a8120f');
+        g.beginPath(); g.arc(0, 0, r * 0.98, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.beginPath(); g.ellipse(-r * 0.34, -r * 0.4, r * 0.22, r * 0.13, -0.6, 0, TAU); g.fill();
+        g.strokeStyle = '#5d3a18'; g.lineWidth = 3; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(0, -r * 0.92); g.quadraticCurveTo(r * 0.1, -r * 1.18, r * 0.16, -r * 1.26); g.stroke();
+        g.fillStyle = gold ? '#ffd34d' : '#39a83b';
+        g.beginPath(); g.ellipse(r * 0.32, -r * 1.12, r * 0.2, r * 0.1, 0.5, 0, TAU); g.fill();
+        fg.fillStyle = gold ? '#e0a920' : '#c92a23';
+        fg.beginPath(); fg.arc(0, 0, r, 0, TAU); fg.fill();
+        fg.fillStyle = def.flesh;
+        fg.beginPath(); fg.arc(0, 0, r * 0.9, 0, TAU); fg.fill();
+        fg.fillStyle = '#6b4423';
+        fg.beginPath(); fg.ellipse(-r * 0.14, 0, r * 0.06, r * 0.13, 0.4, 0, TAU); fg.fill();
+        fg.beginPath(); fg.ellipse(r * 0.14, 0, r * 0.06, r * 0.13, -0.4, 0, TAU); fg.fill();
+        break;
+      }
+      case 'lemon': {
+        g.save(); g.scale(1.18, 0.88);
+        g.fillStyle = ballGrad(g, r, '#ffef7a', '#dba800');
+        g.beginPath(); g.arc(0, 0, r * 0.92, 0, TAU); g.fill();
+        g.restore();
+        g.fillStyle = '#dba800';
+        g.beginPath(); g.ellipse(r * 1.04, 0, r * 0.1, r * 0.16, 0, 0, TAU); g.fill();
+        g.beginPath(); g.ellipse(-r * 1.04, 0, r * 0.1, r * 0.16, 0, 0, TAU); g.fill();
+        segFace(fg, r, '#fff7bb', '#ffe97a', '#e8bf2a', 9);
+        break;
+      }
+      case 'kiwi': {
+        g.fillStyle = ballGrad(g, r, '#9a7a4e', '#5e4426');
+        g.beginPath(); g.arc(0, 0, r * 0.96, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(220,195,150,0.4)';
+        for (let i = 0; i < 50; i++) {
+          const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * r * 0.9;
+          g.fillRect(Math.cos(a) * rr, Math.sin(a) * rr, 1.4, 0.7);
+        }
+        fg.fillStyle = '#7a5a36'; fg.beginPath(); fg.arc(0, 0, r, 0, TAU); fg.fill();
+        fg.fillStyle = def.flesh; fg.beginPath(); fg.arc(0, 0, r * 0.9, 0, TAU); fg.fill();
+        fg.fillStyle = '#d8eeb0'; fg.beginPath(); fg.arc(0, 0, r * 0.34, 0, TAU); fg.fill();
+        fg.fillStyle = '#26242b';
+        for (let i = 0; i < 14; i++) {
+          const a = i / 14 * TAU;
+          fg.save(); fg.translate(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); fg.rotate(a + Math.PI / 2);
+          fg.beginPath(); fg.ellipse(0, 0, r * 0.05, r * 0.025, 0, 0, TAU); fg.fill(); fg.restore();
+        }
+        break;
+      }
+      case 'bomb': {
+        g.fillStyle = ballGrad(g, r, '#5a6275', '#15171f');
+        g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.22)';
+        g.beginPath(); g.ellipse(-r * 0.32, -r * 0.38, r * 0.24, r * 0.14, -0.6, 0, TAU); g.fill();
+        g.fillStyle = '#3a3f4d';
+        g.beginPath(); g.arc(0, -r * 0.95, r * 0.26, 0, TAU); g.fill();
+        g.strokeStyle = '#c9a36a'; g.lineWidth = 3.5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(0, -r * 1.05); g.quadraticCurveTo(r * 0.3, -r * 1.45, r * 0.62, -r * 1.3); g.stroke();
+        // 警示纹
+        g.strokeStyle = 'rgba(255,90,60,0.9)'; g.lineWidth = 2;
+        g.beginPath(); g.arc(0, 0, r * 0.6, 0, TAU); g.stroke();
+        g.fillStyle = 'rgba(255,90,60,0.95)'; g.font = 'bold ' + (r * 0.8) + 'px sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 0, r * 0.04);
+        break;
+      }
+    }
+    SPRITES[def.name] = {
+      img, face, r, size, half,
+      drawSize: size / SS, drawHalf: size / SS / 2,
+      fuseTip: def.name === 'bomb' ? { x: r * 0.62, y: -r * 1.3 } : null,
+      def,
+    };
+  }
+  // 光晕贴图（节拍提示用）
+  const gs = 128, gc = mkCanvas(gs), gg = gc.getContext('2d');
+  const grd = gg.createRadialGradient(gs / 2, gs / 2, 4, gs / 2, gs / 2, gs / 2);
+  grd.addColorStop(0, 'rgba(255,255,255,0.85)');
+  grd.addColorStop(0.4, 'rgba(255,255,255,0.25)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  gg.fillStyle = grd; gg.fillRect(0, 0, gs, gs);
+  SPRITES.glow = { img: gc, size: gs };
+}
+function segFace(fg, r, pith, flesh, line, n) {
+  fg.fillStyle = line; fg.beginPath(); fg.arc(0, 0, r, 0, TAU); fg.fill();
+  fg.fillStyle = pith; fg.beginPath(); fg.arc(0, 0, r * 0.92, 0, TAU); fg.fill();
+  fg.fillStyle = flesh; fg.beginPath(); fg.arc(0, 0, r * 0.84, 0, TAU); fg.fill();
+  fg.strokeStyle = pith; fg.lineWidth = r * 0.06;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU;
+    fg.beginPath(); fg.moveTo(0, 0); fg.lineTo(Math.cos(a) * r * 0.84, Math.sin(a) * r * 0.84); fg.stroke();
+  }
+  fg.fillStyle = pith; fg.beginPath(); fg.arc(0, 0, r * 0.1, 0, TAU); fg.fill();
+}
+buildSprites();
+
+/* ================= 游戏状态 ================= */
+const game = {
+  state: 'menu', // menu | playing | paused | over
+  diff: 'normal',
+  music: null,
+  score: 0, combo: 0, maxCombo: 0, lives: 5,
+  nextBeat: 0, startTime: 0,
+  stats: { perfect: 0, good: 0, off: 0, miss: 0, bombs: 0 },
+  shake: 0, flash: 0, fever: false,
+  scoreShown: -1, comboShown: -1, livesShown: -1,
+};
+const fruits = [], halves = [], particles = [], splats = [], floats = [], queue = [];
+const trails = new Map(); // pointerId -> [{x,y,t}]
+
+const $ = id => document.getElementById(id);
+const ui = {
+  hud: $('hud'), score: $('score'), comboBox: $('comboBox'), comboN: $('comboN'),
+  lives: $('lives'), fever: $('feverTag'), menu: $('menu'), pauseOv: $('pauseOv'),
+  overOv: $('overOv'), finalScore: $('finalScore'), rank: $('rank'),
+};
+
+function setDiff(d, fromGame) {
+  game.diff = d;
+  document.querySelectorAll('.diffBtn,.pill[data-d]').forEach(b => {
+    b.classList.toggle('sel', b.dataset.d === d);
+  });
+  if (game.music) game.music.setBpm(DIFFS[d].bpm);
+  if (fromGame) game.lives = Math.min(game.lives, DIFFS[d].lives);
+}
+
+function resetGame() {
+  const d = DIFFS[game.diff];
+  game.score = 0; game.combo = 0; game.maxCombo = 0; game.lives = d.lives;
+  game.stats = { perfect: 0, good: 0, off: 0, miss: 0, bombs: 0 };
+  game.shake = 0; game.flash = 0; game.fever = false;
+  game.scoreShown = game.comboShown = game.livesShown = -1;
+  fruits.length = halves.length = particles.length = splats.length = floats.length = queue.length = 0;
+  trails.clear();
+}
+
+function startGame() {
+  AU.init(); AU.resume();
+  if (!game.music) game.music = new MusicEngine();
+  resetGame();
+  game.music.bpm = DIFFS[game.diff].bpm;
+  game.music.pendingBpm = null;
+  game.music.start();
+  game.startTime = game.music.anchorTime;
+  game.nextBeat = 0;
+  game.state = 'playing';
+  ui.menu.classList.add('hidden');
+  ui.overOv.classList.add('hidden');
+  ui.pauseOv.classList.add('hidden');
+  ui.hud.classList.add('on');
+}
+
+function gameOver() {
+  game.state = 'over';
+  game.music.stop(true);
+  ui.hud.classList.remove('on');
+  const s = game.stats;
+  const total = s.perfect + s.good + s.off + s.miss;
+  const acc = total ? Math.round((s.perfect + s.good * 0.6) / total * 100) : 0;
+  ui.finalScore.textContent = game.score.toLocaleString();
+  $('stMaxCombo').textContent = game.maxCombo;
+  $('stAcc').textContent = acc + '%';
+  $('stPerfect').textContent = s.perfect;
+  $('stOther').textContent = s.good + ' / ' + s.off + ' / ' + s.miss;
+  ui.rank.textContent = 'RANK ' + (acc >= 92 ? 'S' : acc >= 80 ? 'A' : acc >= 65 ? 'B' : acc >= 45 ? 'C' : 'D');
+  ui.overOv.classList.remove('hidden');
+}
+
+function pauseGame() {
+  if (game.state !== 'playing') return;
+  game.state = 'paused';
+  if (AU.ctx) AU.ctx.suspend();
+  ui.pauseOv.classList.remove('hidden');
+}
+function resumeGame() {
+  if (game.state !== 'paused') return;
+  ui.pauseOv.classList.add('hidden');
+  if (AU.ctx) AU.ctx.resume().then(() => { game.state = 'playing'; });
+  else game.state = 'playing';
+}
+function quitToMenu() {
+  game.state = 'menu';
+  if (game.music) game.music.stop();
+  if (AU.ctx) AU.ctx.resume();
+  ui.pauseOv.classList.add('hidden');
+  ui.overOv.classList.add('hidden');
+  ui.hud.classList.remove('on');
+  ui.menu.classList.remove('hidden');
+}
+
+/* ================= 节拍驱动的生成器 ================= */
+function planBeats(now) {
+  const m = game.music, d = DIFFS[game.diff];
+  let guard = 0;
+  while (guard++ < 64) {
+    const tb = m.beatTimeAt(game.nextBeat);
+    if (tb > now + 2.2) break;
+    const bi = game.nextBeat++;
+    if (tb < game.startTime + 1.2) continue;     // 开场缓冲
+    if (bi % d.every !== 0) continue;
+    let n = 1;
+    if (Math.random() < d.multi) n++;
+    if (Math.random() < d.extra) n++;
+    for (let i = 0; i < n; i++) {
+      let type;
+      const roll = Math.random();
+      if (roll < d.bomb) type = 'bomb';
+      else if (roll < d.bomb + d.gold) type = 'gold';
+      else type = FRUIT_DEFS[(Math.random() * 5) | 0].name;
+      queueSpawn(tb, type);
+    }
+  }
+}
+function queueSpawn(tb, type) {
+  const apexH = H * rand(0.5, 0.78);
+  const tUp = Math.sqrt(2 * apexH / GRAV());
+  const x0 = rand(W * 0.12, W * 0.88);
+  const xT = clamp(x0 + rand(-W * 0.28, W * 0.28), W * 0.1, W * 0.9);
+  queue.push({
+    tb, type, x0,
+    spawnT: tb - tUp,
+    vx: (xT - x0) / tUp,
+    vy0: -Math.sqrt(2 * GRAV() * apexH),
+  });
+}
+function processQueue(now) {
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const q = queue[i];
+    if (now < q.spawnT) continue;
+    queue.splice(i, 1);
+    const dt = now - q.spawnT, G = GRAV();
+    const spr = SPRITES[q.type];
+    fruits.push({
+      type: q.type, r: spr.r, isBomb: q.type === 'bomb', targetBeat: q.tb,
+      x: q.x0 + q.vx * dt,
+      y: H + 50 + q.vy0 * dt + 0.5 * G * dt * dt,
+      vx: q.vx, vy: q.vy0 + G * dt,
+      rot: rand(0, TAU), vrot: rand(-2.4, 2.4),
+    });
+  }
+}
+
+/* ================= 切击与判定 ================= */
+function distPointSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+  t = clamp(t, 0, 1);
+  const qx = ax + t * dx - px, qy = ay + t * dy - py;
+  return Math.sqrt(qx * qx + qy * qy);
+}
+
+function trySlice(ax, ay, bx, by) {
+  if (game.state !== 'playing') return;
+  const segLen = Math.hypot(bx - ax, by - ay);
+  if (segLen < 5) return;
+  const now = AU.now();
+  let cut = 0;
+  for (let i = fruits.length - 1; i >= 0; i--) {
+    const f = fruits[i];
+    if (distPointSeg(f.x, f.y, ax, ay, bx, by) > f.r + 6) continue;
+    fruits.splice(i, 1);
+    const ang = Math.atan2(by - ay, bx - ax);
+    if (f.isBomb) hitBomb(f); else { hitFruit(f, ang, now); cut++; }
+  }
+  if (cut > 0) sfxSlice();
+}
+
+function hitFruit(f, cutA, now) {
+  const d = DIFFS[game.diff];
+  const off = Math.abs(game.music.nearestBeatOffset(now));
+  let judge, mult, color;
+  if (off <= d.perfect) { judge = 'PERFECT'; mult = 3; color = '#ffd34d'; game.stats.perfect++; game.combo++; }
+  else if (off <= d.good) { judge = 'GOOD'; mult = 2; color = '#6fc4ff'; game.stats.good++; game.combo++; }
+  else { judge = 'OFF BEAT'; mult = 1; color = '#7f8bb3'; game.stats.off++; game.combo = 0; }
+  game.maxCombo = Math.max(game.maxCombo, game.combo);
+  game.fever = game.combo >= 10;
+  const base = f.type === 'gold' ? 30 : 10;
+  const pts = Math.round(base * mult * (1 + game.combo * 0.1) * (game.fever ? 2 : 1));
+  game.score += pts;
+  if (f.type === 'gold') {
+    game.lives = Math.min(game.lives + 1, DIFFS[game.diff].lives);
+    sfxGold();
+    addFloat(f.x, f.y - 46, '+1 ❤', '#7dffa9', 18);
+  }
+  if (mult > 1) sfxJudge(game.combo, mult === 3);
+  addFloat(f.x, f.y - f.r - 10, judge, color, mult === 3 ? 22 : 17);
+  addFloat(f.x, f.y - f.r + 14, '+' + pts, '#ffffff', 14);
+  spawnHalves(f, cutA);
+  spawnJuice(f);
+  addSplat(f.x, f.y, SPRITES[f.type].def.flesh);
+  if (mult === 3) game.shake = Math.max(game.shake, 4);
+}
+
+function hitBomb(f) {
+  game.stats.bombs++;
+  game.combo = 0; game.fever = false;
+  game.lives -= 2;
+  game.shake = 16; game.flash = 1;
+  sfxBomb();
+  addFloat(f.x, f.y - 30, '💥 BOMB!', '#ff5d6f', 24);
+  for (let i = 0; i < 36; i++) {
+    const a = rand(0, TAU), sp = rand(120, H * 0.9);
+    particles.push({
+      x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80,
+      r: rand(2, 6), life: 1, decay: rand(1.4, 2.6),
+      color: Math.random() < 0.5 ? '#ff8c42' : '#ffd34d',
+    });
+  }
+  if (game.lives <= 0) gameOver();
+}
+
+function missFruit(f) {
+  game.stats.miss++;
+  game.combo = 0; game.fever = false;
+  game.lives -= 1;
+  sfxMiss();
+  addFloat(f.x, H - 70, 'MISS', '#ff5d6f', 18);
+  if (game.lives <= 0) gameOver();
+}
+
+function spawnHalves(f, cutA) {
+  const perp = cutA + Math.PI / 2;
+  const kick = rand(110, 170);
+  for (const side of [-1, 1]) {
+    halves.push({
+      type: f.type, x: f.x, y: f.y, cutA,
+      side,
+      vx: f.vx + Math.cos(perp) * kick * side + rand(-25, 25),
+      vy: f.vy * 0.55 + Math.sin(perp) * kick * side - 60,
+      rot: 0, vrot: rand(1.5, 4) * side,
+      alpha: 1,
+    });
+  }
+}
+function spawnJuice(f) {
+  const col = SPRITES[f.type].def.flesh;
+  const n = f.type === 'watermelon' ? 22 : 15;
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), sp = rand(60, 330);
+    particles.push({
+      x: f.x, y: f.y,
+      vx: f.vx * 0.3 + Math.cos(a) * sp,
+      vy: f.vy * 0.3 + Math.sin(a) * sp,
+      r: rand(2, 5.5), life: 1, decay: rand(1.2, 2.2), color: col,
+    });
+  }
+}
+function addSplat(x, y, color) {
+  splats.push({ x, y, color, life: 1, scale: rand(0.8, 1.3), rot: rand(0, TAU) });
+  if (splats.length > 22) splats.shift();
+}
+function addFloat(x, y, text, color, size) {
+  floats.push({ x: clamp(x, 50, W - 50), y, text, color, size, life: 1 });
+}
+
+/* ================= 更新 ================= */
+function update(dt) {
+  const now = AU.now();
+  if (game.state === 'playing') {
+    planBeats(now);
+    processQueue(now);
+  }
+  const G = GRAV();
+  for (let i = fruits.length - 1; i >= 0; i--) {
+    const f = fruits[i];
+    f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vrot * dt;
+    if (f.isBomb && Math.random() < 0.5) { // 引信火花
+      const spr = SPRITES.bomb, c = Math.cos(f.rot), s = Math.sin(f.rot);
+      const tx = f.x + spr.fuseTip.x * c - spr.fuseTip.y * s;
+      const ty = f.y + spr.fuseTip.x * s + spr.fuseTip.y * c;
+      particles.push({ x: tx, y: ty, vx: rand(-40, 40), vy: rand(-60, 10), r: rand(1, 2.6), life: 1, decay: 4, color: '#ffd34d' });
+    }
+    if (f.vy > 0 && f.y - f.r > H + 70) {
+      fruits.splice(i, 1);
+      if (!f.isBomb && game.state === 'playing') missFruit(f);
+    }
+  }
+  for (let i = halves.length - 1; i >= 0; i--) {
+    const h = halves[i];
+    h.vy += G * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vrot * dt;
+    h.alpha -= dt * 0.8;
+    if (h.alpha <= 0 || h.y > H + 120) halves.splice(i, 1);
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vy += G * 0.6 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  if (particles.length > 350) particles.splice(0, particles.length - 350);
+  for (let i = splats.length - 1; i >= 0; i--) {
+    splats[i].life -= dt * 0.22;
+    if (splats[i].life <= 0) splats.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const t = floats[i];
+    t.y -= 55 * dt; t.life -= dt * 1.1;
+    if (t.life <= 0) floats.splice(i, 1);
+  }
+  // 轨迹点过期
+  const tNow = performance.now();
+  for (const [id, pts] of trails) {
+    while (pts.length && tNow - pts[0].t > 130) pts.shift();
+    if (!pts.length && !activePointers.has(id)) trails.delete(id);
+  }
+  game.shake = Math.max(0, game.shake - dt * 40);
+  game.flash = Math.max(0, game.flash - dt * 2.2);
+}
+
+/* ================= 渲染 ================= */
+function render() {
+  const now = AU.now();
+  const m = game.music;
+  const playing = game.state === 'playing' || game.state === 'paused';
+  const phase = playing && m ? m.beatPhase(now) : 0;
+  const kickPulse = playing ? Math.max(0, 1 - phase / 0.3) : 0;
+
+  cx.save();
+  if (game.shake > 0.5) cx.translate(rand(-game.shake, game.shake), rand(-game.shake, game.shake));
+
+  // 背景
+  cx.fillStyle = bgGrad; cx.fillRect(-20, -20, W + 40, H + 40);
+  // 节拍底部脉冲光
+  if (playing) {
+    cx.globalAlpha = 0.16 + kickPulse * 0.22;
+    const hue = game.fever ? (performance.now() * 0.12) % 360 : 258;
+    cx.fillStyle = 'hsl(' + hue + ',80%,55%)';
+    cx.beginPath(); cx.ellipse(W / 2, H + 40, W * 0.75, H * 0.22 * (1 + kickPulse * 0.25), 0, 0, TAU); cx.fill();
+    cx.globalAlpha = 1;
+  }
+  // 果汁污渍
+  for (const s of splats) {
+    cx.save(); cx.translate(s.x, s.y); cx.rotate(s.rot); cx.scale(s.scale, s.scale * 0.7);
+    cx.globalAlpha = s.life * 0.3; cx.fillStyle = s.color;
+    cx.beginPath(); cx.arc(0, 0, 34, 0, TAU);
+    cx.arc(28, 12, 13, 0, TAU); cx.arc(-26, -10, 10, 0, TAU); cx.arc(8, -26, 9, 0, TAU);
+    cx.fill(); cx.restore();
+  }
+  cx.globalAlpha = 1;
+
+  // 节拍接近时所有水果发光（同步提示）
+  const beatNear = playing && m ? clamp(1 - Math.abs(m.nearestBeatOffset(now)) / DIFFS[game.diff].good, 0, 1) : 0;
+
+  // 切半的水果
+  for (const h of halves) drawHalf(h);
+  // 完整水果
+  for (const f of fruits) {
+    const spr = SPRITES[f.type];
+    if (!f.isBomb && beatNear > 0.01) {
+      cx.globalCompositeOperation = 'lighter';
+      cx.globalAlpha = beatNear * 0.75;
+      const gs = spr.r * 4.6;
+      cx.drawImage(SPRITES.glow.img, f.x - gs / 2, f.y - gs / 2, gs, gs);
+      cx.globalAlpha = 1;
+      cx.globalCompositeOperation = 'source-over';
+    }
+    cx.save(); cx.translate(f.x, f.y); cx.rotate(f.rot);
+    cx.drawImage(spr.img, -spr.drawHalf, -spr.drawHalf, spr.drawSize, spr.drawSize);
+    cx.restore();
+  }
+
+  // 粒子
+  cx.globalCompositeOperation = 'lighter';
+  for (const p of particles) {
+    cx.globalAlpha = clamp(p.life, 0, 1);
+    cx.fillStyle = p.color;
+    cx.beginPath(); cx.arc(p.x, p.y, p.r * (0.4 + p.life * 0.6), 0, TAU); cx.fill();
+  }
+  cx.globalAlpha = 1;
+
+  // 刀光轨迹
+  for (const pts of trails.values()) drawTrail(pts);
+  cx.globalCompositeOperation = 'source-over';
+
+  // 浮动文字
+  for (const t of floats) {
+    cx.globalAlpha = clamp(t.life, 0, 1);
+    cx.font = '900 ' + t.size + 'px Segoe UI, sans-serif';
+    cx.textAlign = 'center';
+    cx.fillStyle = t.color;
+    cx.shadowColor = t.color; cx.shadowBlur = 12;
+    cx.fillText(t.text, t.x, t.y);
+    cx.shadowBlur = 0;
+  }
+  cx.globalAlpha = 1;
+
+  // 节拍指示环（顶部中央，收缩到位 = 节拍）
+  if (playing) {
+    const ix = W / 2, iy = Math.max(64, H * 0.09) + 26;
+    const R = 17;
+    cx.lineWidth = 2.5;
+    cx.strokeStyle = 'rgba(150,170,230,0.85)';
+    cx.beginPath(); cx.arc(ix, iy, R, 0, TAU); cx.stroke();
+    cx.lineWidth = 2;
+    cx.strokeStyle = 'rgba(120,200,255,' + (0.25 + (1 - phase) * 0.55) + ')';
+    cx.beginPath(); cx.arc(ix, iy, R + (1 - phase) * 26, 0, TAU); cx.stroke();
+    if (kickPulse > 0) {
+      cx.globalAlpha = kickPulse * 0.9;
+      cx.fillStyle = game.fever ? '#ffd34d' : '#9fd4ff';
+      cx.beginPath(); cx.arc(ix, iy, R * 0.62 * kickPulse + 4, 0, TAU); cx.fill();
+      cx.globalAlpha = 1;
+    }
+  }
+
+  cx.restore();
+
+  // 炸弹红闪
+  if (game.flash > 0) {
+    cx.fillStyle = 'rgba(255,40,40,' + game.flash * 0.4 + ')';
+    cx.fillRect(0, 0, W, H);
+  }
+  updateHud();
+}
+
+function drawHalf(h) {
+  const spr = SPRITES[h.type];
+  const e = spr.r + 8;
+  cx.save();
+  cx.globalAlpha = clamp(h.alpha, 0, 1);
+  cx.translate(h.x, h.y);
+  cx.rotate(h.cutA + h.rot);
+  cx.save();
+  cx.beginPath();
+  if (h.side < 0) cx.rect(-e, -e, e * 2, e); else cx.rect(-e, 0, e * 2, e);
+  cx.clip();
+  cx.drawImage(spr.img, -spr.drawHalf, -spr.drawHalf, spr.drawSize, spr.drawSize);
+  cx.restore();
+  // 切面（沿切线压扁的果肉圆盘）
+  cx.scale(1, 0.22);
+  cx.drawImage(spr.face, -spr.drawHalf, -spr.drawHalf, spr.drawSize, spr.drawSize);
+  cx.restore();
+}
+
+function drawTrail(pts) {
+  if (pts.length < 2) return;
+  const tNow = performance.now();
+  const hue = game.fever ? (tNow * 0.25) % 360 : 195;
+  for (const pass of [[10, 0.16], [5, 0.35], [2, 0.9]]) {
+    cx.lineWidth = pass[0];
+    cx.lineCap = 'round'; cx.lineJoin = 'round';
+    cx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) cx.moveTo(pts[i].x, pts[i].y); else cx.lineTo(pts[i].x, pts[i].y);
+    }
+    cx.strokeStyle = pass[0] === 2
+      ? 'rgba(255,255,255,' + pass[1] + ')'
+      : 'hsla(' + hue + ',95%,65%,' + pass[1] + ')';
+    cx.stroke();
+  }
+}
+
+function updateHud() {
+  if (game.score !== game.scoreShown) {
+    ui.score.textContent = game.score.toLocaleString();
+    game.scoreShown = game.score;
+  }
+  if (game.combo !== game.comboShown) {
+    ui.comboBox.classList.toggle('on', game.combo >= 3);
+    if (game.combo >= 3) {
+      ui.comboN.textContent = game.combo;
+      ui.comboN.classList.remove('pop');
+      void ui.comboN.offsetWidth; // 重触发动画
+      ui.comboN.classList.add('pop');
+    }
+    game.comboShown = game.combo;
+  }
+  if (game.lives !== game.livesShown) {
+    const max = DIFFS[game.diff].lives;
+    let s = '';
+    for (let i = 0; i < max; i++) s += i < game.lives ? '❤' : '🖤';
+    ui.lives.textContent = s;
+    game.livesShown = game.lives;
+  }
+  ui.fever.classList.toggle('on', game.fever);
+}
+
+/* ================= 主循环 ================= */
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+  if (game.state === 'playing') update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ================= 输入（鼠标 + 多点触摸） ================= */
+const activePointers = new Set();
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  AU.init(); AU.resume();
+  activePointers.add(e.pointerId);
+  trails.set(e.pointerId, [{ x: e.clientX, y: e.clientY, t: performance.now() }]);
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+cv.addEventListener('pointermove', e => {
+  if (!activePointers.has(e.pointerId)) return;
+  const pts = trails.get(e.pointerId);
+  if (!pts) return;
+  const prev = pts[pts.length - 1];
+  const p = { x: e.clientX, y: e.clientY, t: performance.now() };
+  pts.push(p);
+  if (pts.length > 24) pts.shift();
+  trySlice(prev.x, prev.y, p.x, p.y);
+});
+function endPointer(e) { activePointers.delete(e.pointerId); }
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ================= UI 绑定 ================= */
+document.querySelectorAll('.diffBtn,.pill[data-d]').forEach(b => {
+  b.addEventListener('click', () => setDiff(b.dataset.d, game.state === 'playing'));
+});
+$('startBtn').addEventListener('click', startGame);
+$('retryBtn').addEventListener('click', startGame);
+$('menuBtn').addEventListener('click', quitToMenu);
+$('quitBtn').addEventListener('click', quitToMenu);
+$('pauseBtn').addEventListener('click', pauseGame);
+$('resumeBtn').addEventListener('click', resumeGame);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.state === 'playing') pauseGame();
+});
+setDiff('normal', false);
+</script>
+</body>
+</html>
